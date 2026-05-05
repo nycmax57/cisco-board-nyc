@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NYC Board Clock</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --fg: #ffffff;
+      --muted: #a8b0b8;
+      --accent: #76c7ff;
+      --rain: #5bbcff;
+      --warn: #ffd166;
+      --ok: #7bd88f;
+      --danger: #ff6b6b;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .screen {
+      width: 100vw;
+      height: 100vh;
+      display: grid;
+      grid-template-rows: 1fr auto auto;
+      padding: 4vh 5vw;
+      gap: 2vh;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: flex-start;
+      align-items: flex-start;
+    }
+
+    .location {
+      font-size: 2rem;
+      color: var(--muted);
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+
+    .center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+    }
+
+    .time {
+      font-size: clamp(7rem, 18vw, 16rem);
+      line-height: 0.95;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+
+    .date {
+      margin-top: 1.5vh;
+      font-size: clamp(1.8rem, 3vw, 3rem);
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .weather-row {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 1fr 1fr;
+      gap: 1.2vw;
+      align-items: stretch;
+      min-height: 18vh;
+    }
+
+    .card {
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 20px;
+      padding: 1.4rem 1.6rem;
+      background: rgba(255,255,255,0.03);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .label {
+      color: var(--muted);
+      font-size: 1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.7rem;
+    }
+
+    .value-big {
+      font-size: clamp(2.4rem, 4vw, 4rem);
+      font-weight: 700;
+      line-height: 1.05;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .value-med {
+      font-size: clamp(1.6rem, 2.6vw, 2.5rem);
+      font-weight: 600;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .desc {
+      margin-top: 0.5rem;
+      font-size: 1.1rem;
+      color: var(--accent);
+    }
+
+    .rain-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: clamp(1.5rem, 2.6vw, 2.5rem);
+      font-weight: 700;
+    }
+
+    .dot {
+      width: 0.9rem;
+      height: 0.9rem;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 14px rgba(123,216,143,0.45);
+      flex: 0 0 auto;
+    }
+
+    .dot.rain {
+      background: var(--rain);
+      box-shadow: 0 0 14px rgba(91,188,255,0.55);
+    }
+
+    .dot.warn {
+      background: var(--warn);
+      box-shadow: 0 0 14px rgba(255,209,102,0.55);
+    }
+
+    .footer-note {
+      margin-top: 0.5rem;
+      color: #7e8790;
+      font-size: 1rem;
+    }
+
+    @media (max-width: 1100px) {
+      .weather-row {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="screen">
+    <div class="topbar">
+      <div class="location">New York City</div>
+    </div>
+
+    <div class="center">
+      <div class="time" id="time">--:--</div>
+      <div class="date" id="date">Loading date…</div>
+    </div>
+
+    <div class="weather-row">
+      <div class="card">
+        <div class="label">Current Weather</div>
+        <div class="value-big" id="temp">--°F</div>
+        <div class="desc" id="summary">Loading…</div>
+      </div>
+
+      <div class="card">
+        <div class="label">Rain Now</div>
+        <div class="rain-status" id="rainNowWrap">
+          <span class="dot" id="rainDot"></span>
+          <span id="rainNowText">Checking…</span>
+        </div>
+        <div class="footer-note" id="rainNowDetail">--</div>
+      </div>
+
+      <div class="card">
+        <div class="label">Next Hour</div>
+        <div class="value-med" id="precipProb">--%</div>
+        <div class="footer-note">Chance of precipitation</div>
+      </div>
+
+      <div class="card">
+        <div class="label">Today</div>
+        <div class="value-med" id="hiLo">-- / --</div>
+        <div class="footer-note" id="todaySummary">Forecast unavailable</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const LAT = 40.7128;
+    const LON = -74.0060;
+    const TZ = "America/New_York";
+
+    function pad(n) {
+      return String(n).padStart(2, "0");
+    }
+
+    function updateClock() {
+      const now = new Date();
+
+      const timeText = now.toLocaleTimeString("en-US", {
+        timeZone: TZ,
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true
+      });
+
+      const dateText = now.toLocaleDateString("en-US", {
+        timeZone: TZ,
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        year: "numeric"
+      });
+
+      document.getElementById("time").textContent = timeText;
+      document.getElementById("date").textContent = dateText;
+    }
+
+    function weatherCodeToText(code) {
+      const map = {
+        0: "Clear",
+        1: "Mostly clear",
+        2: "Partly cloudy",
+        3: "Overcast",
+        45: "Fog",
+        48: "Rime fog",
+        51: "Light drizzle",
+        53: "Drizzle",
+        55: "Heavy drizzle",
+        56: "Freezing drizzle",
+        57: "Heavy freezing drizzle",
+        61: "Light rain",
+        63: "Rain",
+        65: "Heavy rain",
+        66: "Freezing rain",
+        67: "Heavy freezing rain",
+        71: "Light snow",
+        73: "Snow",
+        75: "Heavy snow",
+        77: "Snow grains",
+        80: "Rain showers",
+        81: "Rain showers",
+        82: "Heavy rain showers",
+        85: "Snow showers",
+        86: "Heavy snow showers",
+        95: "Thunderstorm",
+        96: "Thunderstorm with hail",
+        99: "Severe thunderstorm"
+      };
+      return map[code] || "Unknown";
+    }
+
+    function fmtTemp(f) {
+      return `${Math.round(f)}°F`;
+    }
+
+    function findCurrentHourIndex(hourlyTimes) {
+      const now = new Date();
+      const nowInTz = new Date(now.toLocaleString("en-US", { timeZone: TZ }));
+      const y = nowInTz.getFullYear();
+      const m = pad(nowInTz.getMonth() + 1);
+      const d = pad(nowInTz.getDate());
+      const h = pad(nowInTz.getHours());
+      const key = `${y}-${m}-${d}T${h}:00`;
+      return hourlyTimes.indexOf(key);
+    }
+
+    async function updateWeather() {
+      const url =
+        "https://api.open-meteo.com/v1/forecast"
+        + `?latitude=${LAT}`
+        + `&longitude=${LON}`
+        + `&timezone=${encodeURIComponent(TZ)}`
+        + "&current=temperature_2m,weather_code,precipitation,rain"
+        + "&hourly=precipitation_probability,rain,precipitation,weather_code,temperature_2m"
+        + "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code"
+        + "&temperature_unit=fahrenheit"
+        + "&precipitation_unit=inch";
+
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json();
+
+        const currentTemp = data.current?.temperature_2m;
+        const currentCode = data.current?.weather_code;
+        const currentRain = data.current?.rain ?? 0;
+        const currentPrecip = data.current?.precipitation ?? 0;
+
+        document.getElementById("temp").textContent =
+          currentTemp != null ? fmtTemp(currentTemp) : "--°F";
+        document.getElementById("summary").textContent =
+          weatherCodeToText(currentCode);
+
+        const hourly = data.hourly || {};
+        const daily = data.daily || {};
+        const idx = findCurrentHourIndex(hourly.time || []);
+        const precipProbNow = idx >= 0 && hourly.precipitation_probability
+          ? hourly.precipitation_probability[idx]
+          : null;
+
+        document.getElementById("precipProb").textContent =
+          precipProbNow != null ? `${Math.round(precipProbNow)}%` : "--%";
+
+        const maxT = daily.temperature_2m_max?.[0];
+        const minT = daily.temperature_2m_min?.[0];
+        const todayCode = daily.weather_code?.[0];
+        const todayP = daily.precipitation_probability_max?.[0];
+
+        document.getElementById("hiLo").textContent =
+          (maxT != null && minT != null)
+            ? `${fmtTemp(maxT)} / ${fmtTemp(minT)}`
+            : "-- / --";
+
+        document.getElementById("todaySummary").textContent =
+          todayCode != null
+            ? `${weatherCodeToText(todayCode)} • Rain chance ${todayP != null ? Math.round(todayP) + "%" : "--"}`
+            : "Forecast unavailable";
+
+        const rainDot = document.getElementById("rainDot");
+        const rainText = document.getElementById("rainNowText");
+        const rainDetail = document.getElementById("rainNowDetail");
+
+        if (currentRain > 0 || currentPrecip > 0) {
+          rainDot.className = "dot rain";
+          rainText.textContent = "Raining";
+          rainDetail.textContent = `${currentRain.toFixed(2)} in/hr`;
+        } else if (precipProbNow != null && precipProbNow >= 40) {
+          rainDot.className = "dot warn";
+          rainText.textContent = "Possible";
+          rainDetail.textContent = `${Math.round(precipProbNow)}% chance this hour`;
+        } else {
+          rainDot.className = "dot";
+          rainText.textContent = "No rain";
+          rainDetail.textContent = "Dry right now";
+        }
+      } catch (err) {
+        document.getElementById("summary").textContent = "Could not load weather";
+        document.getElementById("rainNowText").textContent = "Unavailable";
+        document.getElementById("rainNowDetail").textContent =
+          err && err.message ? err.message : "Unknown error";
+      }
+    }
+
+    updateClock();
+    updateWeather();
+
+    setInterval(updateClock, 1000);
+    setInterval(updateWeather, 10 * 60 * 1000);
+  </script>
+</body>
+</html>
